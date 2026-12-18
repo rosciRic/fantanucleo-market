@@ -10,6 +10,10 @@ ROOT = Path(__file__).resolve().parent
 ROLES = {'P', 'D', 'C', 'A'}
 
 
+def finite(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
 def validate(data, day):
     if data.get('giornata') != day:
         raise ValueError(f'G{day}: numero giornata incoerente')
@@ -49,10 +53,26 @@ def validate(data, day):
         if len(p['owners']) != len(set(p['owners'])) or set(p['owners']) != expected.get(key, set()):
             raise ValueError(f"Possessori incoerenti: {p['nome']}")
         for field in ('quot', 'fm', 'mv', 'pg', 'fvm'):
-            if not isinstance(p[field], (int, float)) or not math.isfinite(p[field]):
+            # Le statistiche possono mancare (null): l'Excel le fornisce solo per gli svincolati.
+            if field != 'quot' and p.get(field) is None:
+                continue
+            if not finite(p.get(field)):
                 raise ValueError(f"Valore non numerico: {p['nome']} / {field}")
     if not players or not set(expected).issubset(seen):
         raise ValueError(f'G{day}: database incompleto')
+    scores = data.get('giornataScores')
+    if scores and ({r['team'] for r in scores} != teams or not all(finite(r['pts']) for r in scores)):
+        raise ValueError(f'G{day}: classifica di giornata non valida')
+    history = data.get('history')
+    if history is not None:
+        if set(history) != teams or not all(isinstance(v, list) and v and all(finite(x) for x in v) for v in history.values()):
+            raise ValueError(f'G{day}: storico punti non valido')
+    coppa = data.get('coppa')
+    if coppa is not None:
+        involved = {r['team'] for r in coppa['classifica']}
+        involved |= {t for rnd in coppa['turni'] for m in rnd['partite'] for t in (m['casa'], m['ospite'])}
+        if not involved <= teams:
+            raise ValueError(f'G{day}: squadre di coppa sconosciute')
     counts = {'': len(players), **{r: sum(p['ruolo'] == r for p in players) for r in ROLES}}
     if counts != data['counts']:
         raise ValueError(f'G{day}: contatori incoerenti')
@@ -98,8 +118,16 @@ def build(root=ROOT):
     if output.exists():
         shutil.rmtree(output)
     output.mkdir()
-    for name in ('index.html', 'app.js', 'style.css', 'manifest.json'):
+    for name in ('app.js', 'style.css', 'manifest.json'):
         shutil.copy2(root / name, output / name)
+    # Versione degli asset dal loro contenuto: la cache del browser si aggiorna da sola.
+    page = (root / 'index.html').read_text(encoding='utf-8')
+    for name in ('app.js', 'style.css'):
+        version = hashlib.sha256((root / name).read_bytes()).hexdigest()[:12]
+        if f'{name}?v=dev' not in page:
+            raise ValueError(f'index.html deve riferire {name}?v=dev')
+        page = page.replace(f'{name}?v=dev', f'{name}?v={version}')
+    (output / 'index.html').write_text(page, encoding='utf-8')
     (output / '.nojekyll').touch()
     for day in current['giornate']:
         folder = output / f'giornata_{day}'

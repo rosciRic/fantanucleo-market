@@ -8,8 +8,10 @@ Dashboard statica della lega: calciatori, rose, classifica, crediti e cambi.
 
 - Frontend HTML, CSS e JavaScript senza framework, font esterni o dipendenze da scaricare nel browser.
 - Tema scuro Stadio Notturno, con pulsanti P/D/C/A nei colori dei ruoli.
-- Pulsanti per giornate e ruoli; listone completo a scorrimento, senza paginazione. Ricerca per nome, club o fantasquadra; pulsanti Tutti / Svincolati / Presi. Ordinamento automatico P → D → C → A, poi quotazione decrescente e nome alfabetico a parità di valore. Le card mostrano la prima fantasquadra proprietaria e +X; aprendo il dettaglio compare l’elenco completo con etichette separate.
-- Elenco squadre compatto con posizione e punti; rose apribili anche da tastiera in una tabella con ruolo, club, quotazione e costo di acquisto.
+- Pulsanti per giornate e ruoli; listone completo a scorrimento, senza paginazione. Ricerca per nome, club o fantasquadra; pulsanti Tutti / Svincolati / Appena svincolati / Presi. Ordinamento predefinito P → D → C → A, poi quotazione decrescente; in alternativa per quotazione, variazione, FVM, fantamedia o nome. Ogni card mostra la variazione rispetto alla quotazione iniziale. Le card mostrano la prima fantasquadra proprietaria e +X; aprendo il dettaglio compare l’elenco completo con etichette separate.
+- Classifica con spostamenti di posizione e punti della giornata; ogni rosa mostra punti per giornata, movimenti di mercato rispetto alla giornata precedente e tabella con ruolo, club, quotazione e costo. Dal nome di una fantasquadra si apre direttamente la sua rosa.
+- Scheda Coppa: classifica della regular season con stato (semifinale, playoff, eliminata), ultimi risultati e prossimo turno.
+- Giornata, scheda, ricerca, filtri e ordinamento restano nell'indirizzo: un link condiviso apre la stessa vista.
 - Crediti e cambi ordinati per cambi rimasti decrescenti, poi crediti residui decrescenti e nome a parità di valori.
 - Il pulsante “Giornata N · Cambia” apre una griglia di giornate e si richiude dopo la scelta, con Esc o cliccando fuori. Con molte giornate il pannello scorre al suo interno; la giornata selezionata è evidenziata.
 - Un JSON per giornata, caricato su richiesta. Versione distinta per giornata, cache HTTP e cache in memoria delle ultime tre giornate consultate, annullamento delle richieste superate, timeout e pulsante per riprovare.
@@ -84,12 +86,12 @@ git pull --ff-only
 
 Lo script:
 
-1. Legge gli Excel e prepara direttamente il JSON in una cartella temporanea, senza scrivere e rileggere CSV intermedi.
-2. Verifica le 18 squadre, le rose complete, i possessori, i contatori e i valori numerici.
+1. Legge gli Excel cercando le colonne per intestazione. I giocatori sono collegati al listone tramite Id (svincolati) o nome normalizzato (rose); i ruoli arrivano dal listone. Gli errori sono elencati riga per riga.
+2. Stampa un riepilogo: movimenti di ogni rosa e variazioni di cambi e crediti rispetto alla giornata precedente. Verifica le 18 squadre, le rose complete, i possessori, i contatori e i valori numerici.
 3. Salva la giornata e aggiorna il manifest solo dopo la validazione. Copia gli Excel nella cartella della giornata; gli originali nei Download restano disponibili.
 4. Con `--publish`, crea un commit limitato ai dati della giornata e a `manifest.json`, quindi esegue il push su `main`. Gli Excel restano locali, ignorati da Git.
 
-I CSV sono facoltativi: aggiungi `--csv` al comando di importazione per esportarli. Le sorgenti storiche delle giornate 1–10 sono nell’archivio locale `archivio_giornate/`. Per reimportare una di queste giornate, passa esplicitamente i percorsi degli Excel archiviati. Gli aggiornamenti delle sole quotazioni leggono classifica, rose e statistiche dal JSON esistente.
+Le sorgenti storiche delle giornate 1–10 sono nell’archivio locale `archivio_giornate/`. Per reimportare una di queste giornate, passa esplicitamente i percorsi degli Excel archiviati. Gli aggiornamenti delle sole quotazioni leggono classifica, rose e statistiche dal JSON esistente.
 
 Il push avvia GitHub Actions: controlla che **Publish GitHub Pages** termini con successo. Il messaggio “Push completato” non significa che il deploy sia già terminato.
 
@@ -153,12 +155,13 @@ Il manifest usa versioni per giornata derivate dal contenuto: una rigenerazione 
 | `style.css` | Palette e layout responsive |
 | `app.js` | Caricamento, ricerca, filtri e viste |
 | `organizza_fanta.py` | Importazione Excel e pubblicazione esplicita |
-| `export_json.py` | Composizione dati in memoria e conversione CSV storici |
-| `site_data.py` | Validazione, manifest e build statica |
+| `parsing.py` | Lettura degli Excel e costruzione del JSON |
+| `export_json.py` | Conversione dei CSV storici |
+| `site_data.py` | Validazione, manifest e build statica (versione degli asset calcolata dal contenuto) |
 | `aggiorna_fanta.sh` | Comando di aggiornamento |
 | `requirements.txt` | Dipendenza Python versionata |
 | `tests/` | Controlli della pipeline |
-| `giornata_N/` | JSON, CSV facoltativi e copie locali degli Excel |
+| `giornata_N/` | JSON e copie locali degli Excel |
 | `.github/workflows/` | Controlli PR e pubblicazione Pages |
 
 ## Licenza

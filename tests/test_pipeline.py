@@ -63,8 +63,7 @@ class PipelineTests(unittest.TestCase):
             self.assertNotEqual(before['versions']['2'], after['versions']['2'])
             self.assertNotEqual(before['version'], after['version'])
 
-    def test_quotes_update_works_without_csv_and_exports_only_on_request(self):
-        self.data = generate_giornata_json(LEGACY_DAY, 7)
+    def test_quotes_only_update_changes_prices_and_keeps_results(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             folder = root / 'giornata_7'
@@ -73,19 +72,20 @@ class PipelineTests(unittest.TestCase):
             quotes = root / 'Quotazioni.xlsx'
             wb = openpyxl.Workbook()
             ws = wb.active
-            ws.append(['header'])
-            ws.append(['header'])
-            for index, row in enumerate(read_tables(LEGACY_DAY, 7)['quotazioni'], 1):
-                ws.append([index, row['Ruolo'], '', row['Nome'], row['Squadra'], int(row['QtA']), int(row['QtI']), int(row['Diff'])])
+            ws.title = 'Tutti'
+            ws.append(['Quotazioni Fantacalcio'])
+            ws.append(['Id', 'R', 'RM', 'Nome', 'Squadra', 'Qt.A', 'Qt.I', 'Diff.', 'Qt.A M', 'Qt.I M', 'Diff.M', 'FVM', 'FVM M'])
+            for p in self.data['giocatori']:
+                ws.append([p['id'], p['ruolo'], '', p['nome'], p['sq'], p['quot'] + 1, p['qti'], p['quot'] + 1 - p['qti'], 0, 0, 0, p['fvm'], 0])
             wb.save(quotes)
             wb.close()
             with patch.object(importer, 'FANTA_DIR', root):
                 importer.import_day(None, quotes, day=7)
-                self.assertFalse(list(folder.glob('*.csv')))
-                self.assertEqual(json.loads((folder / 'data_7.json').read_text()), self.data)
-                importer.import_day(None, quotes, day=7, export_csv=True)
-                self.assertEqual(len(list(folder.glob('*.csv'))), 5)
-                self.assertEqual(generate_giornata_json(folder, 7), self.data)
+            updated = json.loads((folder / 'data_7.json').read_text())
+            self.assertEqual([p['quot'] + 1 for p in self.data['giocatori']], [p['quot'] for p in updated['giocatori']])
+            self.assertEqual(updated['standings'], self.data['standings'])
+            self.assertEqual(updated['cambi'], self.data['cambi'])
+            self.assertFalse(list(folder.glob('*.csv')))
 
     def test_updated_listone_wins_over_old_free_agent_price(self):
         with tempfile.TemporaryDirectory() as directory:
