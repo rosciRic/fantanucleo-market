@@ -119,18 +119,19 @@ class Results(unittest.TestCase):
         self.assertIn('2 calciatori invece di 23', str(ctx.exception))
 
 
-SOURCES = ROOT / 'giornata_15'
+FIXTURES = Path(__file__).resolve().parent / 'fixtures/excel'
 
 
-@unittest.skipUnless((SOURCES / 'Risultati_15ª_2026_2027.xlsx').exists(), 'Excel originali non presenti (non sono nel repository)')
 class RealWorkbooks(unittest.TestCase):
-    def test_latest_workbooks_rebuild_the_published_day(self):
-        L = parsing.parse_listone(openpyxl.load_workbook(SOURCES / 'Quotazioni_15ª_2026_2027.xlsx', data_only=True), 15)
-        results = parsing.parse_results(openpyxl.load_workbook(SOURCES / 'Risultati_15ª_2026_2027.xlsx', data_only=True), L)
-        results.pop('warnings')
+    """Excel veri della G15 (senza il bilancio): se il formato cambia, il test fallisce anche in CI."""
+
+    def test_real_workbooks_rebuild_the_published_day(self):
+        L = parsing.parse_listone(openpyxl.load_workbook(FIXTURES / 'Quotazioni_15.xlsx', data_only=True), 15)
+        results = parsing.parse_results(openpyxl.load_workbook(FIXTURES / 'Risultati_15.xlsx', data_only=True), L)
+        self.assertEqual(results.pop('warnings'), [])
         data = parsing.build(results, L, 15)
         validate(data, 15)
-        self.assertEqual(data, json.loads((SOURCES / 'data_15.json').read_text()))
+        self.assertEqual(data, json.loads((ROOT / 'giornata_15/data_15.json').read_text()))
         owned = [p for p in data['giocatori'] if p['owners']]
         self.assertTrue(all(p['fm'] is None and p['fvm'] is not None for p in owned))
         self.assertEqual(len(data['history']), 18)

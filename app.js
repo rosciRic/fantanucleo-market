@@ -60,14 +60,10 @@ async function fetchDay(day, signal) {
     return data;
 }
 function prepare(data) {
-    // Le giornate più vecchie hanno nomi squadra con spazi finali e statistiche a 0 al posto di null.
-    const legacy = !data.giocatori.some(p => 'id' in p);
     for (const row of [...data.standings, ...data.cambi, ...(data.giornataScores || [])]) row.team = teamName(row.team);
     data.rose = Object.fromEntries(Object.entries(data.rose).map(([team, roster]) => [teamName(team), roster]));
     data.giocatori.forEach(p => {
         p.owners = p.owners.map(teamName);
-        if (legacy && p.owners.length) p.fm = p.mv = p.pg = null;
-        if (legacy && !p.qti) p.qti = p.diff = null;
         p.key = nameKey(p.nome);
         p.search = normalize([p.nome, p.sq, ...p.owners].join(' '));
     });

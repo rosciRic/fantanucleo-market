@@ -44,12 +44,15 @@ def validate(data, day):
                     raise ValueError(f"Valore rosa non valido: {p['nome']} / {field}")
             if not p['fl']:
                 expected.setdefault(p['nome'].casefold(), set()).add(team)
-    seen = set()
+    seen, ids = set(), set()
     for p in players:
         key = p['nome'].casefold()
         if not key or key in seen or p['ruolo'] not in ROLES:
             raise ValueError(f"Giocatore duplicato o non valido: {p['nome']}")
         seen.add(key)
+        if not isinstance(p.get('id'), int) or p['id'] in ids:
+            raise ValueError(f"Id mancante o duplicato: {p['nome']}")
+        ids.add(p['id'])
         if len(p['owners']) != len(set(p['owners'])) or set(p['owners']) != expected.get(key, set()):
             raise ValueError(f"Possessori incoerenti: {p['nome']}")
         for field in ('quot', 'fm', 'mv', 'pg', 'fvm'):
@@ -108,7 +111,7 @@ def check(root=ROOT):
         raise ValueError('Manifest e giornate disponibili non corrispondono')
     expected = manifest(root)
     if current.get('version') != expected['version'] or current.get('versions') != expected['versions']:
-        raise ValueError('Versione manifest obsoleta: esegui python3 export_json.py')
+        raise ValueError('Versione manifest obsoleta: esegui python3 site_data.py --manifest')
     return current
 
 
@@ -139,9 +142,13 @@ def build(root=ROOT):
 if __name__ == '__main__':
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--build', action='store_true')
+    parser.add_argument('--build', action='store_true', help='Crea il sito statico in _site/')
+    parser.add_argument('--manifest', action='store_true', help='Valida i JSON e aggiorna manifest.json')
     args = parser.parse_args()
-    if args.build:
+    if args.manifest:
+        atomic_json(ROOT / 'manifest.json', manifest(ROOT))
+        print('Manifest aggiornato.')
+    elif args.build:
         build()
     else:
         check()

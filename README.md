@@ -141,12 +141,10 @@ La build valida dati e versione del manifest e copia in `_site/` solo HTML, CSS,
 Per validare i JSON esistenti e aggiornare le versioni del manifest:
 
 ```bash
-python3 export_json.py
+python3 site_data.py --manifest
 ```
 
-Solo per ricostruire esplicitamente i JSON dai CSV storici, usa `python3 export_json.py --from-csv`: sovrascrive i JSON, quindi verifica che quei CSV siano aggiornati.
-
-Il manifest usa versioni per giornata derivate dal contenuto: una rigenerazione identica non produce aggiornamenti artificiali. I JSON sono generati; correggi gli Excel sorgente e ripeti l’importazione. Quando modifichi CSS o JavaScript, aggiorna anche `?v=` in `index.html` per invalidare la cache degli asset.
+Il manifest usa versioni per giornata derivate dal contenuto: una rigenerazione identica non produce aggiornamenti artificiali. I JSON sono generati; correggi gli Excel sorgente e ripeti l’importazione. La versione di CSS e JavaScript (`?v=`) viene calcolata dalla build: in `index.html` resta `?v=dev`.
 
 ## File principali
 
@@ -158,7 +156,6 @@ Il manifest usa versioni per giornata derivate dal contenuto: una rigenerazione 
 | `icon.svg`, `icon-*.png`, `site.webmanifest` | Icona del sito e installazione sulla schermata Home del telefono |
 | `organizza_fanta.py` | Importazione Excel e pubblicazione esplicita |
 | `parsing.py` | Lettura degli Excel e costruzione del JSON |
-| `export_json.py` | Conversione dei CSV storici |
 | `site_data.py` | Validazione, manifest e build statica (versione degli asset calcolata dal contenuto) |
 | `aggiorna_fanta.sh` | Comando di aggiornamento |
 | `requirements.txt` | Dipendenza Python versionata |

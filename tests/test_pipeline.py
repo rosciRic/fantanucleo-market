@@ -5,11 +5,8 @@ from pathlib import Path
 from unittest.mock import patch
 import openpyxl
 import organizza_fanta as importer
-from export_json import generate_giornata_json, build_day, read_tables, tables_from_data
 from site_data import ROOT, check, validate, manifest
 
-
-LEGACY_DAY = Path(__file__).resolve().parent / 'fixtures/giornata_7'
 
 
 class PipelineTests(unittest.TestCase):
@@ -29,6 +26,17 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate(self.data, 7)
 
+    def test_missing_or_duplicate_player_id_is_rejected(self):
+        for change in ('missing', 'duplicate'):
+            with self.subTest(change=change):
+                data = json.loads((ROOT / 'giornata_7/data_7.json').read_text())
+                if change == 'missing':
+                    del data['giocatori'][0]['id']
+                else:
+                    data['giocatori'][1]['id'] = data['giocatori'][0]['id']
+                with self.assertRaises(ValueError):
+                    validate(data, 7)
+
     def test_invalid_market_balances_are_rejected(self):
         for field in ('cambi', 'crediti'):
             for value in ('—', None, float('nan'), -1, True):
@@ -40,12 +48,6 @@ class PipelineTests(unittest.TestCase):
 
     def test_manifest_is_deterministic(self):
         self.assertEqual(manifest(), manifest())
-
-    def test_json_results_roundtrip_preserves_legacy_archive(self):
-        expected = generate_giornata_json(LEGACY_DAY, 7)
-        recovered = tables_from_data(expected)
-        recovered['quotazioni'] = read_tables(LEGACY_DAY, 7)['quotazioni']
-        self.assertEqual(build_day(recovered, 7), expected)
 
     def test_changing_one_day_keeps_other_cache_versions(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -87,12 +89,40 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(updated['cambi'], self.data['cambi'])
             self.assertFalse(list(folder.glob('*.csv')))
 
-    def test_updated_listone_wins_over_old_free_agent_price(self):
+    def test_quotes_only_update_follows_new_listone(self):
+        free = [p for p in self.data['giocatori'] if not p['owners']]
+        gone, kept = free[0], free[1]
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            (root / 'quotazioni_1.csv').write_text('Nome,Squadra,Ruolo,QtA,QtI,Diff\nMario,Roma,C,0,10,-10\n')
-            (root / 'svincolati_1.csv').write_text('Nome,Squadra,Ruolo,Quotazione\nMario,Roma,C,15\n')
-            self.assertEqual(generate_giornata_json(root, 1)['giocatori'][0]['quot'], 0)
+            folder = root / 'giornata_7'
+            folder.mkdir()
+            (folder / 'data_7.json').write_text(json.dumps(self.data))
+            quotes = root / 'Quotazioni.xlsx'
+            wb = openpyxl.Workbook()
+            ws = wb.active
+            ws.title = 'Tutti'
+            header = ['Id', 'R', 'RM', 'Nome', 'Squadra', 'Qt.A', 'Qt.I', 'Diff.', 'Qt.A M', 'Qt.I M', 'Diff.M', 'FVM', 'FVM M']
+            ws.append(['Quotazioni'])
+            ws.append(header)
+            for p in self.data['giocatori']:
+                if p is not gone:
+                    ws.append([p['id'], p['ruolo'], '', p['nome'], p['sq'], p['quot'], p['qti'], p['quot'] - p['qti'], 0, 0, 0, p['fvm'], 0])
+            ws.append([999999, 'A', '', 'Nuovo Arrivo', 'Roma', 5, 5, 0, 0, 0, 0, 1, 0])
+            ceduti = wb.create_sheet('Ceduti')
+            ceduti.append(['Ceduti'])
+            ceduti.append(header)
+            ceduti.append([gone['id'], gone['ruolo'], '', gone['nome'], gone['sq'], 1, 1, 0, 0, 0, 0, 1, 0])
+            wb.save(quotes)
+            wb.close()
+            with patch.object(importer, 'FANTA_DIR', root):
+                importer.import_day(None, quotes, day=7)
+            updated = json.loads((folder / 'data_7.json').read_text())
+        names = {p['nome']: p for p in updated['giocatori']}
+        self.assertIn('Nuovo Arrivo', names)
+        self.assertNotIn(gone['nome'], names)
+        self.assertEqual(names[kept['nome']]['fm'], kept['fm'])
+        self.assertEqual(updated['rose'], self.data['rose'])
+        self.assertEqual(updated['counts'][''], len(self.data['giocatori']))
 
     def test_day_does_not_use_season_as_matchday(self):
         wb = openpyxl.Workbook()

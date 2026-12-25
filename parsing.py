@@ -447,7 +447,7 @@ def build(results, listone, day):
     for team, roster in results['rose'].items():
         rose[team] = []
         for p in roster:
-            info = by_id[p['id']]
+            info = by_id.get(p['id']) or {'sq': p.get('sq', ''), 'quot': p.get('qta', 0)}
             rose[team].append({'id': p['id'], 'nome': p['nome'], 'ruolo': p['ruolo'], 'sq': info['sq'],
                                'costo': p['costo'], 'qta': info['quot'], 'fl': p['fl']})
             if not p['fl']:
@@ -485,18 +485,48 @@ def build(results, listone, day):
 
 
 def apply_listone(data, listone, day):
-    """Aggiorna quotazioni e club di una giornata già importata con un nuovo listone."""
-    by_id = listone['by_id']
-    for roster in data['rose'].values():
-        for p in roster:
-            info = by_id.get(p.get('id')) or lookup(listone, p['nome'])[0]
-            if info:
-                p.update(sq=info['sq'], qta=info['quot'])
-    for g in data['giocatori']:
-        info = by_id.get(g.get('id')) or lookup(listone, g['nome'])[0]
+    """Ricostruisce una giornata già importata con un nuovo listone.
+
+    Classifica, cambi, rose e statistiche degli svincolati restano quelli della giornata;
+    l'elenco giocatori segue il nuovo listone: entrano i nuovi, escono i ceduti.
+    """
+    by_id, problems = listone['by_id'], []
+
+    def find(player):
+        info = by_id.get(player.get('id'))
         if info:
-            g.update(sq=info['sq'], quot=info['quot'], qti=info['qti'], diff=info['diff'], fvm=info['fvm'])
-    return data
+            return info
+        info, error = lookup(listone, player['nome'], player.get('sq'))
+        if error and not player.get('fl'):
+            problems.append(error)
+        return info
+
+    rose = {}
+    for team, roster in data['rose'].items():
+        rose[team] = []
+        for p in roster:
+            info = find(p)
+            if info:
+                rose[team].append({'id': info['id'], 'nome': info['nome'], 'ruolo': info['ruolo'], 'costo': p['costo'],
+                                   'fl': bool(p.get('fl')) or info['ceduto']})
+            elif p.get('fl'):
+                # Fuori lista e assente dal nuovo listone: resta in rosa con i dati che aveva.
+                rose[team].append({'id': p.get('id'), 'nome': p['nome'], 'ruolo': p['ruolo'], 'costo': p['costo'],
+                                   'fl': True, 'sq': p.get('sq', ''), 'qta': p.get('qta', 0)})
+    if problems:
+        raise ParseError('Giocatori in rosa non trovati nel nuovo listone', problems)
+    stats = {}
+    for g in data['giocatori']:
+        if g['owners']:
+            continue
+        info = by_id.get(g.get('id')) or lookup(listone, g['nome'], g.get('sq'))[0]
+        if info:
+            stats[info['id']] = {'pg': g.get('pg'), 'mv': g.get('mv'), 'fm': g.get('fm'), 'fl': False}
+    results = {
+        'standings': data['standings'], 'giornata_scores': data.get('giornataScores', []), 'cambi': data['cambi'],
+        'coppa': data.get('coppa'), 'history': data.get('history'), 'rose': rose, 'svincolati': stats,
+    }
+    return build(results, listone, day)
 
 
 def summary(data, previous, warnings=()):

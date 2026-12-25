@@ -22,3 +22,6 @@ _site/
 
 # Archivio locale delle sorgenti delle giornate
 /archivio_giornate/
+
+# Excel di esempio per i test (senza dati economici)
+!tests/fixtures/excel/*.xlsx
