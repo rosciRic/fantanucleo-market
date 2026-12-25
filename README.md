@@ -11,6 +11,7 @@ Dashboard statica della lega: calciatori, rose, classifica, crediti e cambi.
 - Pulsanti per giornate e ruoli; listone completo a scorrimento, senza paginazione. Ricerca per nome, club o fantasquadra; pulsanti Tutti / Svincolati / Appena svincolati / Presi. Ordinamento predefinito P → D → C → A, poi quotazione decrescente; in alternativa per quotazione, variazione, FVM, fantamedia o nome. Ogni card mostra la variazione rispetto alla quotazione iniziale. Le card mostrano la prima fantasquadra proprietaria e +X; aprendo il dettaglio compare l’elenco completo con etichette separate.
 - Classifica con spostamenti di posizione e punti della giornata; ogni rosa mostra punti per giornata, movimenti di mercato rispetto alla giornata precedente e tabella con ruolo, club, quotazione e costo. Dal nome di una fantasquadra si apre direttamente la sua rosa.
 - Scheda Coppa: classifica della regular season con stato (semifinale, playoff, eliminata), ultimi risultati e prossimo turno.
+- Su smartphone: navigazione in basso, filtri secondari raccolti nel pulsante “Filtri”, pulsante per tornare in cima. In cima alla lista giocatori un riepilogo della giornata: capolista, migliore di giornata, mercato, rialzi e cali di quotazione.
 - Giornata, scheda, ricerca, filtri e ordinamento restano nell'indirizzo: un link condiviso apre la stessa vista.
 - Crediti e cambi ordinati per cambi rimasti decrescenti, poi crediti residui decrescenti e nome a parità di valori.
 - Il pulsante “Giornata N · Cambia” apre una griglia di giornate e si richiude dopo la scelta, con Esc o cliccando fuori. Con molte giornate il pannello scorre al suo interno; la giornata selezionata è evidenziata.
@@ -154,6 +155,7 @@ Il manifest usa versioni per giornata derivate dal contenuto: una rigenerazione 
 | `index.html` | Struttura accessibile e controlli |
 | `style.css` | Palette e layout responsive |
 | `app.js` | Caricamento, ricerca, filtri e viste |
+| `icon.svg`, `icon-*.png`, `site.webmanifest` | Icona del sito e installazione sulla schermata Home del telefono |
 | `organizza_fanta.py` | Importazione Excel e pubblicazione esplicita |
 | `parsing.py` | Lettura degli Excel e costruzione del JSON |
 | `export_json.py` | Conversione dei CSV storici |

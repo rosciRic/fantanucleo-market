@@ -118,7 +118,7 @@ def build(root=ROOT):
     if output.exists():
         shutil.rmtree(output)
     output.mkdir()
-    for name in ('app.js', 'style.css', 'manifest.json'):
+    for name in ('app.js', 'style.css', 'manifest.json', 'site.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png'):
         shutil.copy2(root / name, output / name)
     # Versione degli asset dal loro contenuto: la cache del browser si aggiorna da sola.
     page = (root / 'index.html').read_text(encoding='utf-8')

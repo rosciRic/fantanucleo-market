@@ -26,8 +26,8 @@ const state = {data: null, previous: null, days: [], version: '', versions: {}, 
     view: 'players', role: '', ownership: '', sort: 'quot', request: 0, controller: null, target: null};
 
 function roleBadge(role) { return `<span class="role role-${esc(role)}" title="${esc(roles[role] || role)}">${esc(role)}</span>`; }
-function trend(value, unit = '') {
-    if (!isNum(value) || value === 0) return isNum(value) ? `<span class="trend flat" title="Invariato">=</span>` : '';
+function trend(value, unit = '', showFlat = true) {
+    if (!isNum(value) || value === 0) return isNum(value) && showFlat ? `<span class="trend flat" title="Invariato">=</span>` : '';
     const up = value > 0;
     return `<span class="trend ${up ? 'up' : 'down'}" title="${up ? 'In crescita' : 'In calo'}">${up ? '▲' : '▼'}${fmt.format(Math.abs(value))}${unit}</span>`;
 }
@@ -87,6 +87,7 @@ async function load(day) {
     $('content').setAttribute('aria-busy', 'true');
     $('content').hidden = true;
     feedback(`Caricamento giornata ${day}…`);
+    $('skeleton').hidden = false;
     const timeout = setTimeout(() => controller.abort(), 15000);
     try {
         const data = await fetchDay(day, controller.signal);
@@ -97,7 +98,8 @@ async function load(day) {
         state.data = data;
         state.previous = previous;
         state.rendered.clear();
-        $('edition').textContent = `Giornata ${day} · ${day === state.days.at(-1) ? 'Ultimi dati disponibili' : 'Archivio storico'}`;
+        $('edition').textContent = 'Archivio';
+        $('edition').hidden = day === state.days.at(-1);
         render();
         feedback();
         $('content').hidden = false;
@@ -108,7 +110,10 @@ async function load(day) {
         console.error(error);
     } finally {
         clearTimeout(timeout);
-        if (request === state.request) $('content').setAttribute('aria-busy', 'false');
+        if (request === state.request) {
+            $('content').setAttribute('aria-busy', 'false');
+            $('skeleton').hidden = true;
+        }
     }
 }
 
@@ -144,33 +149,30 @@ function standingsInfo() {
 function playerCard(p) {
     const owners = p.owners;
     const ownership = owners.length
-        ? `<span class="owner-name">${esc(owners[0])}</span>${owners.length > 1 ? ` <span class="owner-more" title="Apri per vedere le altre ${owners.length - 1} fantasquadre">+${owners.length - 1}</span>` : ''}`
-        : '<span class="free">Svincolato</span>';
+        ? `${esc(owners[0])}${owners.length > 1 ? ` <span class="owner-more">+${owners.length - 1}</span>` : ''}`
+        : '<span class="free">Libero</span>';
     return `<details class="player" data-player="${p.index}">
         <summary>
-            <span class="identity">${roleBadge(p.ruolo)}<span><strong>${esc(p.nome)}</strong><small>${esc(p.sq || 'Squadra non disponibile')}</small></span></span>
-            <span class="value">${num(p.quot)} <small>cr</small> ${trend(p.diff)}</span>
-            <span class="owner">${ownership}</span>
-            <span class="chevron" aria-hidden="true">⌄</span>
+            ${roleBadge(p.ruolo)}
+            <span class="who"><strong>${esc(p.nome)}</strong><small><span class="club">${esc(p.sq || '—')}</span> · ${ownership}</small></span>
+            <span class="value">${num(p.quot)}${trend(p.diff, '', false)}</span>
         </summary>
     </details>`;
 }
 function playerDetails(p) {
     const metrics = [
-        ['Quotazione', `${num(p.quot)} cr`],
-        ['Quot. iniziale', isNum(p.qti) ? `${num(p.qti)} cr` : '—'],
-        ['Variazione', signed(p.diff)],
+        ['Quot.', num(p.quot)],
+        ['Iniz.', num(p.qti)],
+        ['Var.', signed(p.diff)],
         ['FVM', num(p.fvm)],
-        ['Fantamedia', num(p.fm)],
-        ['Media voto', num(p.mv)],
-        ['Partite', num(p.pg)],
-    ];
-    const note = p.owners.length && p.fm == null
-        ? '<p class="muted note">Fantamedia, media voto e partite sono nell’Excel solo per gli svincolati.</p>' : '';
+        ['FM', num(p.fm)],
+        ['MV', num(p.mv)],
+        ['PG', num(p.pg)],
+    ].filter(([, value]) => value !== '—');
     const ownerDetails = p.owners.length
-        ? `<div class="owner-details"><p class="owner-label">Fantasquadre che lo possiedono</p><ul class="owner-list">${p.owners.map(team => `<li><button type="button" class="owner-team" data-team="${esc(team)}" title="Apri la rosa">${esc(team)}</button></li>`).join('')}</ul></div>`
+        ? `<ul class="owner-list">${p.owners.map(team => `<li><button type="button" class="owner-team" data-team="${esc(team)}">${esc(team)} ›</button></li>`).join('')}</ul>`
         : '';
-    return `<div class="detail"><dl>${metrics.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>${note}${ownerDetails}</div>`;
+    return `<div class="detail"><dl>${metrics.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>${ownerDetails}</div>`;
 }
 $('player-list').addEventListener('toggle', event => {
     const card = event.target;
@@ -178,7 +180,45 @@ $('player-list').addEventListener('toggle', event => {
     const player = state.list?.[Number(card.dataset.player)];
     if (player) card.insertAdjacentHTML('beforeend', playerDetails(player));
 }, true);
+function renderHighlights() {
+    const data = state.data;
+    if (state.highlightsFor === data) return;
+    state.highlightsFor = data;
+    const [first] = data.standings;
+    const cards = [];
+    if (first) cards.push(`<button type="button" class="hl" data-team="${esc(first.team)}" title="Capolista"><span class="hl-icon" aria-hidden="true">🏆</span><strong>${esc(first.team)}</strong><span class="hl-sub">${num(first.pts)}</span></button>`);
+    const top = data.giornataScores?.[0];
+    if (top) cards.push(`<button type="button" class="hl" data-team="${esc(top.team)}" title="Migliore della giornata"><span class="hl-icon" aria-hidden="true">⭐</span><strong>${esc(top.team)}</strong><span class="hl-sub">${num(top.pts)}</span></button>`);
+    $('highlights').innerHTML = cards.join('');
+    $('highlights').hidden = !cards.length;
+}
+$('highlights').addEventListener('click', event => {
+    const target = event.target.closest('[data-team],[data-view],[data-player]');
+    if (!target) return;
+    if (target.dataset.team) openTeam(target.dataset.team);
+    else if (target.dataset.view) showView(target.dataset.view);
+    else {
+        $('query').value = target.dataset.player;
+        selectRole('');
+        selectOwnership('');
+        render();
+        syncUrl();
+        $('count').scrollIntoView({block: 'start'});
+    }
+});
+function updateFilterBadge() {
+    const active = (state.ownership ? 1 : 0) + (state.sort !== 'quot' ? 1 : 0);
+    $('filter-badge').textContent = active;
+    $('filter-badge').hidden = !active;
+}
+$('more-filters').addEventListener('click', () => {
+    const open = $('more-filters').getAttribute('aria-expanded') !== 'true';
+    $('more-filters').setAttribute('aria-expanded', String(open));
+    $('filters').classList.toggle('open', open);
+});
 function renderPlayers() {
+    renderHighlights();
+    updateFilterBadge();
     const query = normalize($('query').value.trim());
     const {role, ownership} = state;
     const filtered = state.data.giocatori.filter(p => (!query || p.search.includes(query)) && (!role || p.ruolo === role)
@@ -193,41 +233,40 @@ function renderPlayers() {
 /* --- Classifica e rose ---------------------------------------------------- */
 function pointsSummary(team) {
     const history = state.data.history?.[team];
-    if (!history || history.length < 2) return '';
+    if (!history || history.length < 2) return [];
     const points = history.map((v, i) => i ? v - history[i - 1] : v);
     const best = Math.max(...points);
     const avg = points.reduce((s, v) => s + v, 0) / points.length;
-    return `<p class="muted points-summary">Punti per giornata · media ${fmt.format(Math.round(avg * 100) / 100)} · migliore ${fmt.format(best)} (G${points.indexOf(best) + 1})</p>`;
+    return [['Media', fmt.format(Math.round(avg * 10) / 10), ''], ['Top', fmt.format(best), '']];
 }
 function movementList(team) {
     const moves = movements(team);
     if (!moves || (!moves.in.length && !moves.out.length)) return '';
     const item = (p, sign) => `<li class="move-${sign === '+' ? 'in' : 'out'}">${roleBadge(p.ruolo)} ${esc(p.nome)}</li>`;
-    return `<div class="moves"><p class="owner-label">Movimenti rispetto alla G${state.previous.giornata}</p><ul>${moves.in.map(p => item(p, '+')).join('')}${moves.out.map(p => item(p, '−')).join('')}</ul></div>`;
+    return `<div class="moves"><ul aria-label="Movimenti rispetto alla G${state.previous.giornata}">${moves.in.map(p => item(p, '+')).join('')}${moves.out.map(p => item(p, '−')).join('')}</ul></div>`;
 }
 function renderTeams() {
     const balances = new Map(state.data.cambi.map(item => [item.team, item]));
     const info = standingsInfo();
-    const hasDay = [...info.values()].some(r => isNum(r.day));
-    $('teams-hint').textContent = hasDay ? 'Punti totali · tra parentesi i punti della giornata' : 'Apri una squadra per vedere la rosa';
+    const diffs = new Map(state.data.giocatori.map(p => [p.key, p.diff]));
     $('team-list').innerHTML = state.data.standings.map(team => {
         const players = state.data.rose[team.team] || [];
         const balance = balances.get(team.team) || {};
         const row = info.get(team.team);
         const value = players.reduce((sum, p) => sum + (p.qta || 0), 0);
-        const spent = players.reduce((sum, p) => sum + (p.costo || 0), 0);
         const roster = [...players].sort((a, b) => order[a.ruolo] - order[b.ruolo] || b.qta - a.qta || a.nome.localeCompare(b.nome, 'it'));
         const moves = movements(team.team);
         const changed = moves && (moves.in.length || moves.out.length);
-        return `<details class="team" data-team="${esc(team.team)}">
-            <summary><span class="position">${num(team.pos)}</span><span class="move">${trend(row.move)}</span><strong>${esc(team.team)}${changed ? ' <span class="tag-new" title="Rosa cambiata rispetto alla giornata precedente">Mercato</span>' : ''}</strong><span class="team-score">${num(team.pts)} <small>pt</small>${isNum(row.day) ? `<small class="day-pts">(${fmt.format(row.day)})</small>` : ''}</span><span class="chevron" aria-hidden="true">⌄</span></summary>
+        const tiles = [['Valore', num(value), ''], ['Crediti', num(balance.crediti), ''], ['Cambi', num(balance.cambi), ''], ...pointsSummary(team.team)];
+        const groups = Object.keys(roles).map(role => [role, roster.filter(p => p.ruolo === role)]).filter(([, list]) => list.length);
+        return `<details class="team${team.pos <= 3 ? ` podium podium-${team.pos}` : ''}" data-team="${esc(team.team)}">
+            <summary><span class="position">${num(team.pos)}</span><span class="move">${trend(row.move, '', false)}</span><strong>${esc(team.team)}${changed ? ' <span class="dot" title="Ha fatto mercato"></span>' : ''}</strong><span class="team-score">${num(team.pts)} <small>pt</small>${isNum(row.day) ? `<small class="day-pts">+${fmt.format(row.day)}</small>` : ''}</span><span class="chevron" aria-hidden="true">⌄</span></summary>
             <div class="detail">
-                <p class="muted team-resources">Valore rosa: ${num(value)} cr · Spesa: ${num(spent)} cr · Crediti: ${num(balance.crediti)} cr · Cambi: ${num(balance.cambi)}</p>
-                ${pointsSummary(team.team)}
+                <dl class="tiles">${tiles.map(([label, value, unit]) => `<div><dt>${label}</dt><dd>${value}${unit ? ` <small>${unit}</small>` : ''}</dd></div>`).join('')}</dl>
                 ${movementList(team.team)}
                 <table class="roster-table" aria-label="Rosa ${esc(team.team)}">
-                    <thead><tr><th scope="col">Calciatore</th><th scope="col">Quota <small>cr</small></th><th scope="col">Costo <small>cr</small></th></tr></thead>
-                    <tbody>${roster.map(p => `<tr><th scope="row"><span class="identity">${roleBadge(p.ruolo)}<span>${esc(p.nome)} ${p.fl ? '<span class="out">Fuori lista</span>' : ''}<small>${esc(p.sq || '—')}</small></span></span></th><td>${num(p.qta)}</td><td>${num(p.costo)}</td></tr>`).join('')}</tbody>
+                    <thead><tr><th scope="col"><span class="sr-only">Calciatore</span></th><th scope="col">Quot.</th><th scope="col">Costo</th></tr></thead>
+                    ${groups.map(([role, list]) => `<tbody><tr class="role-row"><th colspan="3" scope="colgroup">${roleBadge(role)}</th></tr>${list.map(p => `<tr><th scope="row"><span class="identity"><span>${esc(p.nome)} ${p.fl ? '<span class="out">Fuori lista</span>' : ''}<small>${esc(p.sq || '—')}</small></span></span></th><td>${num(p.qta)} ${trend(diffs.get(nameKey(p.nome)), '', false)}</td><td>${num(p.costo)}</td></tr>`).join('')}</tbody>`).join('')}
                 </table>
             </div>
         </details>`;
@@ -263,10 +302,12 @@ function renderCup() {
 /* --- Crediti e cambi ------------------------------------------------------ */
 function renderMarket() {
     const before = state.previous ? new Map(state.previous.cambi.map(t => [t.team, t])) : null;
+    const hasExtra = state.data.cambi.some(t => t.extra);
+    $('market').classList.toggle('no-extra', !hasExtra);
     $('market-list').innerHTML = [...state.data.cambi].sort((a, b) => b.cambi - a.cambi || b.crediti - a.crediti || a.team.localeCompare(b.team, 'it')).map(t => {
         const old = before?.get(t.team);
         const used = old && old.cambi > t.cambi ? ` <small class="muted" title="Cambi usati dalla giornata precedente">−${old.cambi - t.cambi}</small>` : '';
-        return `<tr><th scope="row"><button type="button" class="link" data-team="${esc(t.team)}">${esc(t.team)}</button></th><td>${num(t.cambi)}${used}</td><td>${num(t.crediti)} <small>cr</small></td><td>${esc(t.extra || '—')}</td></tr>`;
+        return `<tr><th scope="row"><button type="button" class="link" data-team="${esc(t.team)}">${esc(t.team)}</button></th><td>${num(t.cambi)}${used}</td><td>${num(t.crediti)}</td><td class="extra">${esc(t.extra || '—')}</td></tr>`;
     }).join('');
 }
 $('market-list').addEventListener('click', event => {
@@ -309,6 +350,7 @@ function showView(view) {
     state.view = views.includes(view) ? view : 'players';
     const isRules = state.view === 'rules';
     $('rules').hidden = !isRules;
+    $('day-picker').hidden = isRules;
     $('dashboard').hidden = isRules;
     document.querySelectorAll('.tabs [data-view]').forEach(button => {
         button.setAttribute('aria-current', button.dataset.view === state.view ? 'page' : 'false');
@@ -382,6 +424,32 @@ $('day-picker').addEventListener('toggle', () => {
 });
 $('retry').addEventListener('click', () => state.days.length ? load(state.target) : init());
 
+let scrollTicking = false;
+addEventListener('scroll', () => {
+    if (scrollTicking) return;
+    scrollTicking = true;
+    requestAnimationFrame(() => {
+        $('to-top').hidden = scrollY < 900;
+        scrollTicking = false;
+    });
+}, {passive: true});
+$('to-top').addEventListener('click', () => {
+    scrollTo({top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+    $('main').focus({preventScroll: true});
+});
+function openRuleFromHash() {
+    const rule = location.hash.startsWith('#regola-') ? document.getElementById(location.hash.slice(1)) : null;
+    if (rule?.matches('details.rule')) {
+        rule.open = true;
+        rule.scrollIntoView({block: 'start'});
+    }
+}
+addEventListener('hashchange', () => {
+    if (location.hash.startsWith('#regola-')) {
+        showView('rules');
+        openRuleFromHash();
+    }
+});
 function restoreFromUrl() {
     const params = new URLSearchParams(location.search);
     $('query').value = params.get('cerca') || '';
@@ -391,6 +459,7 @@ function restoreFromUrl() {
     $('sort').value = state.sort;
     const view = location.hash === '#rules' || location.hash.startsWith('#regola-') ? 'rules' : params.get('vista') || 'players';
     showView(view);
+    if (view === 'rules') openRuleFromHash();
     return Number(params.get('g')) || null;
 }
 async function init() {
@@ -406,6 +475,7 @@ async function init() {
         await load(state.days.includes(requested) ? requested : state.days.at(-1));
     } catch (error) {
         feedback('Non riesco a caricare le giornate. Controlla la connessione e riprova.', true);
+        $('skeleton').hidden = true;
         $('content').hidden = true;
         $('content').setAttribute('aria-busy', 'false');
         console.error(error);
